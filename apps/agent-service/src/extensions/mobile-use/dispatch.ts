@@ -17,7 +17,20 @@ export type ShellCommandResult =
       command_id?: string;
       reply?: Record<string, unknown>;
     }
-  | { ok: false; error_message: string; status?: number; stdout?: string; stderr?: string; exit_code?: number; tier_used?: string; capture?: unknown; command_id?: string; unsupported?: true; failure?: VerbFailureKind };
+  | {
+      ok: false;
+      error_message: string;
+      status?: number;
+      stdout?: string;
+      stderr?: string;
+      exit_code?: number;
+      tier_used?: string;
+      capture?: unknown;
+      command_id?: string;
+      unsupported?: true;
+      failure?: VerbFailureKind;
+      completedChunks?: number;
+    };
 
 export function createDispatch(mobile: MobileSession) {
   const {
@@ -310,6 +323,7 @@ export function createDispatch(mobile: MobileSession) {
         const ambiguous = /timed out|abort/i.test(reason);
         return {
           ...res,
+          completedChunks: i,
           error_message:
             `type: stealth typing stopped at chunk ${i + 1} of ${chunks.length} — ${reason}. ` +
             `${typedUnits} of ${text.length} characters were typed by the ${i} completed chunk(s)` +
@@ -345,6 +359,7 @@ export function createDispatch(mobile: MobileSession) {
         const timedOut = res.failure === "timed_out";
         return {
           ...res,
+          completedChunks: i,
           error_message:
             `stopped at chunk ${i + 1} of ${chunks.length} (${res.error_message}). ${typed} of ${text.length} characters were ` +
             `typed by the ${i} completed chunk(s); chunk ${i + 1} (${chunk.length} characters) may have typed none, part or all of them` +

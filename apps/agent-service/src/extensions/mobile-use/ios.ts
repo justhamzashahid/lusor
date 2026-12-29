@@ -1206,7 +1206,8 @@ export function registerIos(mobile: MobileSession): void {
             sendGateSkip: req.sendGateSkip,
           };
           let r = await dispatchTypedVerb("type", wireParams, signal, dispatchOpts);
-          if (!r.ok && IOS_HID_UNMAPPED_ERROR.test(r.error_message)) {
+          // A mapping refusal only guarantees that the failing chunk typed nothing.
+          if (!r.ok && (r.completedChunks ?? 0) === 0 && IOS_HID_UNMAPPED_ERROR.test(r.error_message)) {
             const folded = foldTypographicPunctuation(text);
             if (folded !== text) {
               const retryParams = { ...wireParams, text: folded };
