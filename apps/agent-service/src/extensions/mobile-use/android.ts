@@ -372,7 +372,7 @@ export function registerAndroid(mobile: MobileSession): void {
             const read: { field?: IndexedElement; cap?: CaptureShown; seq?: number } = {};
             let mismatch = await typedFieldMismatch(targetElement, text, signal, !clearFirst, typeBefore, read);
             // A matching suffix can hide a selection that was overwritten, or an unchanged field.
-            if (prior !== undefined) {
+            if (prior !== undefined && read.cap !== undefined && mismatch === null) {
               const actual = appendFieldText(read.field);
               if (actual === undefined || actual === prior || !typedDisplayMatches(actual, prior + text, false, read.field?.hint)) {
                 return {

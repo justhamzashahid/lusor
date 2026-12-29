@@ -166,12 +166,14 @@ export function parseUiautomatorXml(xml: string, screen: ScreenSize): Structured
     if (bounds && visible > 0) {
       const flag = (name: string) => a.get(name) === "true";
       const password = flag("password");
+      const hint = password ? undefined : a.get("hint");
       nodes.push({
         stable_id: `node_${String(nodes.length + 1).padStart(3, "0")}`,
         class_name: a.get("class") || "unknown",
         resource_id: orNull(a.get("resource-id")),
         text: password ? null : orNull(a.get("text")),
         content_desc: password ? null : orNull(a.get("content-desc")),
+        ...(hint ? { hint } : {}),
         bounds,
         depth: Math.max(depth, 0),
         visibility_pct: visible,

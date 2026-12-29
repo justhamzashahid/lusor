@@ -314,7 +314,7 @@ export class AdbDriver implements DeviceDriver {
   private clipboardBackend: "cmd" | "helper" = "cmd";
   private clipHelperStaged = false;
   private clipHelperStaging: Promise<void> | undefined;
-  private sdkLevel: number | null | undefined;
+  private sdkLevel: number | undefined;
 
   constructor(readonly serial: string, readonly artifactDir: string, private readonly adbPath = "adb") {}
 
@@ -369,14 +369,12 @@ export class AdbDriver implements DeviceDriver {
     if (this.sdkLevel !== undefined) return this.sdkLevel;
     const r = await this.adb(["shell", "getprop", "ro.build.version.sdk"], signal);
     if (signal?.aborted) throw signal.reason ?? new Error("aborted");
-    if (r.code !== 0) {
-      this.sdkLevel = null;
-      return null;
-    }
+    if (r.code !== 0) return null;
     const trimmed = r.stdout.toString("utf8").trim();
     const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
-    this.sdkLevel = Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-    return this.sdkLevel;
+    if (!Number.isSafeInteger(parsed) || parsed <= 0) return null;
+    this.sdkLevel = parsed;
+    return parsed;
   }
 
   /**
@@ -498,7 +496,8 @@ export class AdbDriver implements DeviceDriver {
     if (sdk === null || sdk < ANDROID_KEYCOMBINATION_MIN_SDK) {
       return {
         ok: false, unsupported: true,
-        error: "type: appending over adb requires Android 13 or newer to move to the end of the field. Nothing was typed.",
+        error: "type: appending over adb requires Android 13 or newer to move to the end of the field. " +
+          "Nothing was typed. Use clear: true only if you intend to replace the entire field.",
       };
     }
     return this.input(["keycombination", KEYCODE_CTRL_LEFT, KEYCODE_MOVE_END], signal);
