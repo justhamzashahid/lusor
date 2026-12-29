@@ -29,6 +29,7 @@ const DRIVER_READS: { readonly [K in keyof DeviceDriver]-?: ((...args: Parameter
     const kind = VERB_READS[verb];
     return kind ? { kind, op: verb } : null;
   },
+  supportsFocusedAppend: null,
   capture: () => tree("capture"),
   shell: null,
   takeScreenshot: () => picture("takeScreenshot"),

@@ -318,6 +318,10 @@ export class AdbDriver implements DeviceDriver {
 
   constructor(readonly serial: string, readonly artifactDir: string, private readonly adbPath = "adb") {}
 
+  supportsFocusedAppend(): boolean {
+    return true;
+  }
+
   private async adb(args: string[], signal?: AbortSignal, timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = MAX_OUTPUT_BYTES): Promise<AdbResult> {
     const started = performance.now();
     const op = args[0] === "shell" ? `shell:${(args[1] ?? "unknown").split(/\s+/)[0]}` : (args[0] ?? "adb");
@@ -488,6 +492,18 @@ export class AdbDriver implements DeviceDriver {
     return holdMs > 0 ? this.input(["swipe", x, y, x, y, holdMs], signal, DEFAULT_TIMEOUT_MS + holdMs) : this.input(["tap", x, y], signal);
   }
 
+  private async moveToFieldEnd(signal?: AbortSignal): Promise<Step> {
+    // Older input commands drop Ctrl. End alone stops at the current visual line.
+    const sdk = await this.androidSdkLevel(signal);
+    if (sdk === null || sdk < ANDROID_KEYCOMBINATION_MIN_SDK) {
+      return {
+        ok: false, unsupported: true,
+        error: "type: appending over adb requires Android 13 or newer to move to the end of the field. Nothing was typed.",
+      };
+    }
+    return this.input(["keycombination", KEYCODE_CTRL_LEFT, KEYCODE_MOVE_END], signal);
+  }
+
   private async focusTarget(p: Params, signal?: AbortSignal): Promise<Step> {
     const at = centre(p.target);
     return at ? this.input(["tap", at.x, at.y], signal) : { ok: true };
@@ -541,7 +557,11 @@ export class AdbDriver implements DeviceDriver {
         const text = typeof p.text === "string" ? p.text : "";
         const problem = textProblem(verb, text);
         if (problem) return { ok: false, error: problem };
-        const focus = await this.focusTarget(p, signal);
+        // A targeted fill already tapped the field. Tapping again can select a word,
+        // and the first tap alone can leave the caret in the middle of the text.
+        const focus = verb === "type" && p.append_at_end === true && p.clear === false
+          ? await this.moveToFieldEnd(signal)
+          : await this.focusTarget(p, signal);
         if (!focus.ok) return focus;
         if (p.clear === true) {
           const cleared = await this.clearFocused(signal);

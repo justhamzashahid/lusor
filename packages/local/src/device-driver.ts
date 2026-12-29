@@ -290,6 +290,8 @@ export function androidPermissionPromptTypeError(pkg: string): string {
 }
 
 export interface DeviceDriver {
+  /** Accepts append_at_end on type after the caller has focused the field. */
+  supportsFocusedAppend?(): boolean;
   dispatch(request: VerbRequest, signal?: AbortSignal): Promise<VerbOutcome>;
   capture(request: CaptureRequest, signal?: AbortSignal): Promise<CaptureOutcome>;
   shell(command: string, signal?: AbortSignal): Promise<ShellOutcome>;

@@ -692,6 +692,13 @@ export function typedDisplayMatches(
   return shows(foldedDisplay) || (own !== undefined && own !== "" && shows(own));
 }
 
+/** A label that opens an editor is not the editor's value. */
+export function appendFieldText(field: IndexedElement | undefined): string | undefined {
+  if (!field || !EDITABLE.test(field.class_name) || isSecretField(field)) return undefined;
+  const value = field.field_text ?? field.text;
+  return isHintOnly(value, field.hint) ? "" : value;
+}
+
 export function createTyping(mobile: MobileSession) {
   const {
     egress, dispatchTypedVerb, matchTypedField, maybeCapture, config, console, pi, screenshotsBlocked,

@@ -261,6 +261,52 @@ async function listenOnEphemeralPort(): Promise<{ server: Server; port: number }
 }
 
 describe("AdbDriver input", () => {
+  test("a focused append moves to the end of the whole field without tapping it again", async () => {
+    const { driver, readCalls } = makeArgvAdbStub("append", 'if [ "$4" = getprop ]; then echo 33; fi');
+    const target = { bounds: { left: 32, top: 208, right: 688, bottom: 296 } };
+    const result = await driver.dispatch({ verb: "type", params: { target, text: " draft", clear: false, append_at_end: true } });
+    expect(result).toMatchObject({ answered: true, reply: { ok: true } });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keycombination", "113", "123"],
+      ["text", "%sdraft"],
+    ]);
+  });
+
+  test.each(["32", "unknown"])("does not type when Ctrl+End is unreliable on SDK %s", async (sdk) => {
+    const { driver, readCalls } = makeArgvAdbStub("append-" + sdk, `if [ "$4" = getprop ]; then echo ${sdk}; fi`);
+    const result = await driver.dispatch({ verb: "type", params: { text: "draft", clear: false, append_at_end: true } });
+    expect(result).toMatchObject({ answered: false, unsupported: true });
+    expect(readCalls().filter((c) => c[3] === "input")).toEqual([]);
+  });
+
+  test("keeps long ASCII appends marked secret off the clipboard", async () => {
+    const { driver, readCalls } = makeArgvAdbStub("append-sensitive", 'if [ "$4" = getprop ]; then echo 33; fi');
+    const text = "abcdefghijklmnopqrstuvwxyz";
+    const params = { text, clear: false, append_at_end: true, secret: true };
+    expect(await driver.dispatch({ verb: "type", params })).toMatchObject({ reply: { ok: true } });
+    expect(readCalls().map((c) => c.slice(3))).toEqual([
+      ["getprop", "ro.build.version.sdk"],
+      ["input", "keycombination", "113", "123"],
+      ["input", "text", text],
+    ]);
+  });
+
+  test("does not type if positioning the cursor fails", async () => {
+    const { driver, readCalls } = makeArgvAdbStub("append-error", 'if [ "$4" = getprop ]; then echo 33; else exit 1; fi');
+    const result = await driver.dispatch({ verb: "type", params: { text: "draft", clear: false, append_at_end: true } });
+    expect(result).toMatchObject({ answered: true, reply: { ok: false } });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c[4])).toEqual(["keycombination"]);
+  });
+
+  test("a targeted retype after clearing still focuses the field without moving to the end", async () => {
+    const target = { bounds: { left: 32, top: 208, right: 688, bottom: 296 } };
+    expect(await send("type", { target, text: "draft", clear: false })).toMatchObject({ reply: { ok: true } });
+    expect(calls().map((c) => c.slice(3))).toEqual([
+      ["input", "tap", "360", "252"],
+      ["input", "text", "draft"],
+    ]);
+  });
+
   test("refuses NUL bytes before running adb", async () => {
     const out = await send("type", { text: "pass\0word", clear: true, target: { bounds: { left: 0, top: 0, right: 10, bottom: 10 } } });
     expect(out).toMatchObject({ answered: true, reply: { ok: false, error: "type: text may not contain NUL bytes" } });

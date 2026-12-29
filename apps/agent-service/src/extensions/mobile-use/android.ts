@@ -14,7 +14,7 @@ import type { IndexedElement } from "./elements.js";
 import type { CaptureShown } from "./settle.js";
 import type { MobileSession } from "./session.js";
 import type { ScreenReader, ScreenView } from "../../screen-reader.js";
-import { verifyScreenTypedView, type ScreenBox, type ScreenTapOrigin, type TypeMismatch } from "./typing.js";
+import { appendFieldText, typedDisplayMatches, verifyScreenTypedView, type ScreenBox, type ScreenTapOrigin, type TypeMismatch } from "./typing.js";
 
 export function registerAndroid(mobile: MobileSession): void {
   const {
@@ -344,9 +344,14 @@ export function registerAndroid(mobile: MobileSession): void {
             ? mobile.lastInteractiveElements.find((e) => e.index === fillEl.index)
             : undefined;
           const typeBefore = mobile.lastInteractiveElements;
+          // Only a targeted fill has just focused the field. Plain type inserts at the cursor.
+          const appendAtEnd = !clearFirst && text.length > 0 && !!req.element && !!targetElement
+            && mobile.deviceDriver?.supportsFocusedAppend?.() === true;
+          const prior = appendAtEnd ? appendFieldText(targetElement) : undefined;
           const wireParams: Record<string, unknown> = {
             ...req.params,
             ...(targetElement ? textTargetParams(targetElement) : {}),
+            ...(appendAtEnd ? { append_at_end: true } : {}),
           };
           const targetedType = Boolean(targetElement || req.element || req.ref || req.located || dctx?.fillElement);
           const r = await dispatchTypedVerb("type", wireParams, signal, {
@@ -356,7 +361,7 @@ export function registerAndroid(mobile: MobileSession): void {
           if (req.raw && !req.capture) return shellDispatchOutcome(r);
           let timedOutButLanded = false;
           if (!r.ok && isTypeTimeout(r, signal)) {
-            const t = await typeTimeoutReadBack(r, targetElement, text, signal, !clearFirst, typeBefore, targetElement?.text);
+            const t = await typeTimeoutReadBack(r, targetElement, text, signal, !clearFirst, typeBefore, prior ?? targetElement?.text);
             if (t.landed) timedOutButLanded = true;
             else return { ok: false, error: t.error, details: { stage: "timeout", ...(t.mismatch ? { actual_length: t.mismatch.actual.length } : {}) } };
           } else if (!r.ok) {
@@ -366,6 +371,17 @@ export function registerAndroid(mobile: MobileSession): void {
           if (targetElement && !timedOutButLanded) {
             const read: { field?: IndexedElement; cap?: CaptureShown; seq?: number } = {};
             let mismatch = await typedFieldMismatch(targetElement, text, signal, !clearFirst, typeBefore, read);
+            // A matching suffix can hide a selection that was overwritten, or an unchanged field.
+            if (prior !== undefined) {
+              const actual = appendFieldText(read.field);
+              if (actual === undefined || actual === prior || !typedDisplayMatches(actual, prior + text, false, read.field?.hint)) {
+                return {
+                  ok: false,
+                  error: "type: could not confirm that the text was added at the end. Read the field with phone_snapshot before typing again.",
+                  details: { stage: "read_back" },
+                };
+              }
+            }
             if (mismatch !== null && clearFirst) mismatch = await retypeAndReadBack(mismatch, text, signal, {}, read, targetElement);
             if (mismatch === null && typedValueConfirmed(read.field, text, !clearFirst)) {
               noteTransferTyped(targetElement, text, !clearFirst, read.field);
